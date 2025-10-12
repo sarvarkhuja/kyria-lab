@@ -43,7 +43,6 @@ services:
       - DATABASE_URL=postgresql+asyncpg://chatbot_user:chatbot_password@postgres:5432/chatbot_db
       - REDIS_URL=redis://redis:6379/0
       - OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
-      - LLM_PROVIDER=ollama
       - SECRET_KEY=${SECRET_KEY:-your-secret-key-change-this}
       - DEBUG=True
       - ENVIRONMENT=development

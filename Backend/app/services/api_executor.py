@@ -7,6 +7,7 @@ from datetime import date, datetime
 from app.services.api_registry import api_registry
 from app.core.config import settings
 from app.utils.logger import logger
+from app.utils.helpers import calculate_execution_time_ms, extract_path_parameters
 
 
 class ExecutionResult(BaseModel):
@@ -83,7 +84,7 @@ class APIExecutor:
                     )
 
             # Calculate execution time
-            execution_time = (datetime.now() - start_time).total_seconds() * 1000
+            execution_time = calculate_execution_time_ms(start_time)
 
             # Process response
             if response.status_code >= 200 and response.status_code < 300:
@@ -103,7 +104,23 @@ class APIExecutor:
                 try:
                     error_data = response.json()
                     if "detail" in error_data:
-                        error_message = error_data["detail"]
+                        detail = error_data["detail"]
+                        # Handle both string and list formats
+                        if isinstance(detail, list):
+                            # Format validation errors as a readable string
+                            error_parts = []
+                            for err in detail:
+                                if isinstance(err, dict):
+                                    loc = err.get("loc", [])
+                                    msg = err.get("msg", "Unknown error")
+                                    # Format: field_name: error message
+                                    field = ".".join(str(x) for x in loc) if loc else "unknown"
+                                    error_parts.append(f"{field}: {msg}")
+                                else:
+                                    error_parts.append(str(err))
+                            error_message = "; ".join(error_parts)
+                        else:
+                            error_message = str(detail)
                 except Exception:
                     error_message = f"{error_message}: {response.text}"
 
@@ -115,21 +132,21 @@ class APIExecutor:
                 )
 
         except httpx.TimeoutException:
-            execution_time = (datetime.now() - start_time).total_seconds() * 1000
+            execution_time = calculate_execution_time_ms(start_time)
             return ExecutionResult(
                 success=False,
                 error="Request timeout",
                 execution_time_ms=execution_time
             )
         except httpx.ConnectError as e:
-            execution_time = (datetime.now() - start_time).total_seconds() * 1000
+            execution_time = calculate_execution_time_ms(start_time)
             return ExecutionResult(
                 success=False,
                 error=f"Connection error: {str(e)}",
                 execution_time_ms=execution_time
             )
         except Exception as e:
-            execution_time = (datetime.now() - start_time).total_seconds() * 1000
+            execution_time = calculate_execution_time_ms(start_time)
             logger.error(f"Error executing API call: {e}")
             return ExecutionResult(
                 success=False,
@@ -142,8 +159,7 @@ class APIExecutor:
         url = path_template
 
         # Replace path parameters (e.g., {invoice_id})
-        import re
-        path_params = re.findall(r'\{(\w+)\}', path_template)
+        path_params = extract_path_parameters(path_template)
         for param in path_params:
             if param in parameters:
                 value = parameters[param]
@@ -176,13 +192,20 @@ class APIExecutor:
         Returns:
             Tuple of (path_params, request_params)
         """
-        import re
-        path_params_names = re.findall(r'\{(\w+)\}', path_template)
+        path_params_names = extract_path_parameters(path_template)
 
         path_params = {}
         request_params = {}
 
         for key, value in parameters.items():
+            # Skip None values - let the API use defaults
+            if value is None:
+                continue
+            
+            # Skip empty strings unless they're intentional
+            if isinstance(value, str) and not value.strip():
+                continue
+            
             # Convert date objects to strings
             if isinstance(value, (date, datetime)):
                 value = value.isoformat()

@@ -28,10 +28,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
-    # LLM Provider Selection
-    LLM_PROVIDER: str = "ollama"  # Options: "openai", "vllm", or "ollama"
-
-    # Ollama Configuration (Best for macOS)
+    # Ollama Configuration
     OLLAMA_BASE_URL: str = "http://localhost:11434/v1"
     OLLAMA_MODEL: str = "llama3.1:8b"
     OLLAMA_MAX_TOKENS: int = 2048
@@ -40,22 +37,6 @@ class Settings(BaseSettings):
     OLLAMA_TOP_P: float = 0.9
     OLLAMA_FREQUENCY_PENALTY: float = 0.0
     OLLAMA_PRESENCE_PENALTY: float = 0.0
-
-    # vLLM Configuration
-    VLLM_BASE_URL: str = "http://localhost:8001"
-    VLLM_MODEL: str = "meta-llama/Meta-Llama-3-8B-Instruct"
-    VLLM_MAX_TOKENS: int = 2048
-    VLLM_TEMPERATURE: float = 0.7
-    VLLM_TIMEOUT: int = 60
-    VLLM_TOP_P: float = 0.9
-    VLLM_FREQUENCY_PENALTY: float = 0.0
-    VLLM_PRESENCE_PENALTY: float = 0.0
-
-    # OpenAI Configuration
-    OPENAI_API_KEY: str = ""
-    OPENAI_MODEL: str = "gpt-4o-mini"
-    OPENAI_MAX_TOKENS: int = 2048
-    OPENAI_TEMPERATURE: float = 0.7
 
     # CORS
     CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:3001"]

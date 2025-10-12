@@ -1,16 +1,17 @@
 """Ollama service for streaming chat completions using OpenAI-compatible API"""
-from typing import AsyncGenerator, List, Dict, Any
+from typing import AsyncGenerator, List, Dict, Optional
 from openai import AsyncOpenAI
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+import httpx
 from app.core.config import settings
 from app.utils.logger import logger
-import httpx
 
 
 class OllamaService:
     """Service for interacting with Ollama via OpenAI-compatible API"""
 
     def __init__(self):
+        """Initialize Ollama service with configuration from settings"""
         self.client = AsyncOpenAI(
             base_url=settings.OLLAMA_BASE_URL,
             api_key="ollama",  # Ollama doesn't require API key but OpenAI client needs something
@@ -18,22 +19,23 @@ class OllamaService:
             max_retries=0,  # We handle retries manually
         )
         self.model = settings.OLLAMA_MODEL
+        self.base_url = settings.OLLAMA_BASE_URL
+        self.timeout = settings.OLLAMA_TIMEOUT
         self.max_tokens = settings.OLLAMA_MAX_TOKENS
         self.temperature = settings.OLLAMA_TEMPERATURE
         self.top_p = settings.OLLAMA_TOP_P
         self.frequency_penalty = settings.OLLAMA_FREQUENCY_PENALTY
         self.presence_penalty = settings.OLLAMA_PRESENCE_PENALTY
 
-    def _format_llama_messages(self, messages: List[Dict[str, str]]) -> List[Dict[str, str]]:
+    def format_messages(self, messages: List[Dict[str, str]]) -> List[Dict[str, str]]:
         """
-        Format messages for Llama model.
-        Llama-3.1 expects proper role formatting.
+        Format messages for the Ollama model
         
         Args:
             messages: List of message dictionaries with 'role' and 'content'
             
         Returns:
-            List[Dict[str, str]]: Formatted messages
+            Formatted messages
         """
         formatted_messages = []
         
@@ -69,8 +71,8 @@ class OllamaService:
     async def stream_chat_completion(
         self,
         messages: List[Dict[str, str]],
-        temperature: float = None,
-        max_tokens: int = None,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
     ) -> AsyncGenerator[str, None]:
         """
         Stream chat completion responses from Ollama
@@ -85,17 +87,17 @@ class OllamaService:
         """
         try:
             logger.info(f"Starting Ollama streaming with model: {self.model}")
-            logger.debug(f"Ollama base URL: {settings.OLLAMA_BASE_URL}")
+            logger.debug(f"Ollama base URL: {self.base_url}")
             
-            # Format messages for Llama
-            formatted_messages = self._format_llama_messages(messages)
+            # Format messages
+            formatted_messages = self.format_messages(messages)
             logger.debug(f"Formatted messages: {formatted_messages}")
             
             stream = await self.client.chat.completions.create(
                 model=self.model,
                 messages=formatted_messages,
-                temperature=temperature or self.temperature,
-                max_tokens=max_tokens or self.max_tokens,
+                temperature=temperature if temperature is not None else self.temperature,
+                max_tokens=max_tokens if max_tokens is not None else self.max_tokens,
                 top_p=self.top_p,
                 frequency_penalty=self.frequency_penalty,
                 presence_penalty=self.presence_penalty,
@@ -113,13 +115,15 @@ class OllamaService:
             logger.info(f"Ollama streaming completed successfully ({chunk_count} chunks)")
             
         except httpx.ConnectError as e:
-            logger.error(f"Failed to connect to Ollama server at {settings.OLLAMA_BASE_URL}: {e}")
-            raise Exception(f"Ollama service unavailable. Please ensure Ollama is running (ollama serve).")
-        
+            logger.error(f"Failed to connect to Ollama server at {self.base_url}: {e}")
+            raise Exception(
+                f"Ollama service unavailable. Please ensure Ollama is running."
+            )
         except httpx.TimeoutException as e:
-            logger.error(f"Ollama request timed out after {settings.OLLAMA_TIMEOUT}s: {e}")
-            raise Exception(f"Ollama request timed out. The model may be loading or overloaded.")
-        
+            logger.error(f"Ollama request timed out after {self.timeout}s: {e}")
+            raise Exception(
+                f"Ollama request timed out. The model may be loading or overloaded."
+            )
         except Exception as e:
             logger.error(f"Error in Ollama streaming: {type(e).__name__}: {e}")
             import traceback
@@ -135,8 +139,8 @@ class OllamaService:
     async def get_chat_completion(
         self,
         messages: List[Dict[str, str]],
-        temperature: float = None,
-        max_tokens: int = None,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
     ) -> str:
         """
         Get a complete chat response from Ollama (non-streaming)
@@ -152,14 +156,14 @@ class OllamaService:
         try:
             logger.info(f"Making Ollama request with model: {self.model}")
             
-            # Format messages for Llama
-            formatted_messages = self._format_llama_messages(messages)
+            # Format messages
+            formatted_messages = self.format_messages(messages)
             
             response = await self.client.chat.completions.create(
                 model=self.model,
                 messages=formatted_messages,
-                temperature=temperature or self.temperature,
-                max_tokens=max_tokens or self.max_tokens,
+                temperature=temperature if temperature is not None else self.temperature,
+                max_tokens=max_tokens if max_tokens is not None else self.max_tokens,
                 top_p=self.top_p,
                 frequency_penalty=self.frequency_penalty,
                 presence_penalty=self.presence_penalty,
@@ -167,17 +171,19 @@ class OllamaService:
             )
             
             content = response.choices[0].message.content
-            logger.info("Ollama request completed successfully")
+            logger.info(f"Ollama request completed successfully")
             return content
             
         except httpx.ConnectError as e:
-            logger.error(f"Failed to connect to Ollama server at {settings.OLLAMA_BASE_URL}: {e}")
-            raise Exception(f"Ollama service unavailable. Please ensure Ollama is running (ollama serve).")
-        
+            logger.error(f"Failed to connect to Ollama server at {self.base_url}: {e}")
+            raise Exception(
+                f"Ollama service unavailable. Please ensure Ollama is running."
+            )
         except httpx.TimeoutException as e:
-            logger.error(f"Ollama request timed out after {settings.OLLAMA_TIMEOUT}s: {e}")
-            raise Exception(f"Ollama request timed out. The model may be loading or overloaded.")
-        
+            logger.error(f"Ollama request timed out after {self.timeout}s: {e}")
+            raise Exception(
+                f"Ollama request timed out. The model may be loading or overloaded."
+            )
         except Exception as e:
             logger.error(f"Error in Ollama request: {type(e).__name__}: {e}")
             import traceback
@@ -193,7 +199,7 @@ class OllamaService:
         """
         try:
             # Try to make a simple request
-            response = await self.client.chat.completions.create(
+            await self.client.chat.completions.create(
                 model=self.model,
                 messages=[{"role": "user", "content": "Hi"}],
                 max_tokens=5,

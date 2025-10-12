@@ -70,7 +70,7 @@ class APIRegistry:
                     type=ParameterType.INTEGER,
                     required=False,
                     description="Maximum number of records to return",
-                    default=10,
+                    default=20,
                     aliases=["max", "count", "number"]
                 ),
                 APIParameter(

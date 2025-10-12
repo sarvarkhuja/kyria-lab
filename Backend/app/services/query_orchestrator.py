@@ -8,6 +8,7 @@ from app.services.parameter_resolver import parameter_resolver
 from app.services.api_executor import api_executor, ExecutionResult
 from app.services.llm_service import llm_service
 from app.utils.logger import logger
+from app.utils.helpers import calculate_execution_time_ms
 
 
 class QueryResult(BaseModel):
@@ -65,7 +66,7 @@ class QueryOrchestrator:
                     execution=None,
                     formatted_response=self._format_low_confidence_response(classification),
                     metadata={"low_confidence": True},
-                    processing_time_ms=self._calculate_time(start_time)
+                    processing_time_ms=calculate_execution_time_ms(start_time)
                 )
 
             # Step 2: Resolve parameters
@@ -91,7 +92,7 @@ class QueryOrchestrator:
                         "missing_parameters": resolver_result.still_missing,
                         "needs_clarification": True
                     },
-                    processing_time_ms=self._calculate_time(start_time)
+                    processing_time_ms=calculate_execution_time_ms(start_time)
                 )
 
             # Step 3: Execute the API call
@@ -129,7 +130,7 @@ class QueryOrchestrator:
                 execution=execution,
                 formatted_response=formatted_response,
                 metadata=metadata,
-                processing_time_ms=self._calculate_time(start_time)
+                processing_time_ms=calculate_execution_time_ms(start_time)
             )
 
         except Exception as e:
@@ -149,7 +150,7 @@ class QueryOrchestrator:
                 execution=None,
                 formatted_response=f"Sorry, I encountered an error processing your request: {str(e)}",
                 metadata={"error": str(e)},
-                processing_time_ms=self._calculate_time(start_time)
+                processing_time_ms=calculate_execution_time_ms(start_time)
             )
 
     async def _format_success_response(
@@ -258,10 +259,6 @@ Provide ONLY the formatted response text, no extra commentary."""
             f"I need some additional information to complete your request. "
             f"Please provide: {params_str}"
         )
-
-    def _calculate_time(self, start_time: datetime) -> float:
-        """Calculate elapsed time in milliseconds"""
-        return (datetime.now() - start_time).total_seconds() * 1000
 
 
 # Global orchestrator instance
