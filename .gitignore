@@ -1,0 +1,6 @@
+/Frontend/.next
+/Frontend/node_modules
+Frontend/.env.local
+Frontend/.env
+Backend/.env.example
+Backend/.env
