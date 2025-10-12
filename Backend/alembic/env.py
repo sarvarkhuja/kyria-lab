@@ -9,7 +9,7 @@ from alembic import context
 # Import your models' Base and settings
 from app.db.base import Base
 from app.core.config import settings
-from app.models import User, Conversation, Message  # Import all models
+from app.models import User, Conversation, Message, Invoice  # Import all models
 
 # this is the Alembic Config object
 config = context.config
