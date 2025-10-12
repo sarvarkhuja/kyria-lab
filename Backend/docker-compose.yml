@@ -42,7 +42,8 @@ services:
     environment:
       - DATABASE_URL=postgresql+asyncpg://chatbot_user:chatbot_password@postgres:5432/chatbot_db
       - REDIS_URL=redis://redis:6379/0
-      - VLLM_BASE_URL=http://vllm-server:8001
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
+      - LLM_PROVIDER=ollama
       - SECRET_KEY=${SECRET_KEY:-your-secret-key-change-this}
       - DEBUG=True
       - ENVIRONMENT=development
@@ -51,6 +52,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./app:/app/app
     restart: unless-stopped
@@ -58,4 +61,3 @@ services:
 volumes:
   postgres_data:
   redis_data:
-  vllm_models:

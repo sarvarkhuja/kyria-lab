@@ -8,7 +8,7 @@ from app.db.session import get_db
 from app.models import User, Conversation, Message, RoleEnum
 from app.models.conversation import VisibilityEnum
 from app.services.websocket_manager import manager
-from app.services.openai_service import openai_service
+from app.services.llm_service import llm_service
 from app.core.security import decode_token
 from app.utils.logger import logger
 from app.schemas.websocket import MessageType
@@ -197,12 +197,12 @@ async def websocket_chat_endpoint(
                     "timestamp": datetime.utcnow().isoformat()
                 }, user.id)
 
-                # Stream OpenAI response
+                # Stream LLM response
                 assistant_message_id = None
                 full_response = ""
 
                 try:
-                    async for chunk in openai_service.stream_chat_completion(openai_messages):
+                    async for chunk in llm_service.stream_chat_completion(openai_messages):
                         if not assistant_message_id:
                             # Create assistant message on first chunk
                             assistant_message = Message(
@@ -247,15 +247,15 @@ async def websocket_chat_endpoint(
                         "timestamp": datetime.utcnow().isoformat()
                     }, user.id)
 
-                    logger.info(f"OpenAI response completed for conversation {conversation_id}")
+                    logger.info(f"LLM response completed for conversation {conversation_id}")
 
                 except Exception as e:
-                    logger.error(f"Error streaming OpenAI response: {e}")
+                    logger.error(f"Error streaming LLM response: {e}")
                     await manager.send_personal_message({
                         "type": MessageType.ERROR,
                         "data": {
                             "error": "Failed to generate response",
-                            "code": "OPENAI_ERROR"
+                            "code": "LLM_ERROR"
                         },
                         "timestamp": datetime.utcnow().isoformat()
                     }, user.id)

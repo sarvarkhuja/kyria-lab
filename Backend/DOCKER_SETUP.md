@@ -1,20 +1,14 @@
-# Docker Setup Guide
-
-## Issue Resolution
-
-The `init_db.sh` script was initially failing because it was being run on the host machine instead of inside the Docker container. The script requires Python dependencies (like `psycopg2`) that are only installed in the Docker container.
-
-## Fixed Issues
-
-1. **Dependency Issue**: Updated `bcrypt` from `passlib[bcrypt]==1.7.4` to separate `passlib==1.7.4` and `bcrypt==4.0.1` to resolve version compatibility issues.
-
-## How to Run the Application
+# Docker Commands
 
 ### 1. Start the Database and Redis containers
 
 ```bash
 cd "/Users/aki/Documents/GitHub/Offline Helper/Backend"
 docker-compose up -d postgres redis
+
+docker-compose down backend
+docker-compose build backend
+docker-compose up -d backend
 ```
 
 ### 2. Initialize the Database

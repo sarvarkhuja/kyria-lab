@@ -34,4 +34,5 @@ prometheus-client==0.19.0
 python-dotenv==1.0.0
 
 # AI/LLM
-openai==1.52.0
+openai==1.52.0  # Used for both OpenAI API and vLLM (OpenAI-compatible API)
+tenacity==8.2.3  # For retry logic
