@@ -6,6 +6,7 @@ from enum import Enum
 class MessageType(str, Enum):
     """WebSocket message types"""
     CHAT = "chat"
+    QUERY = "query"
     SYSTEM = "system"
     ERROR = "error"
     STATUS = "status"
@@ -45,3 +46,19 @@ class ErrorMessage(BaseModel):
     error: str
     code: Optional[str] = None
     details: Optional[Dict[str, Any]] = None
+
+
+class QueryRequest(BaseModel):
+    """Natural language query request from client"""
+    query: str = Field(..., min_length=1, description="Natural language query")
+    session_id: Optional[str] = Field(None, description="Session ID for context")
+    context: Optional[Dict[str, Any]] = Field(None, description="Additional context")
+
+
+class QueryResponse(BaseModel):
+    """Query response to client"""
+    query: str
+    intent: str
+    formatted_response: str
+    data: Optional[Any] = None
+    metadata: Dict[str, Any] = {}

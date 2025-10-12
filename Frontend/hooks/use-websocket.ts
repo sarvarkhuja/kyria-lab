@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 
 const WS_BASE_URL =
-	process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000/ws/chat";
+	process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000/api/v1/ws/chat";
 
-interface Message {
+export interface Message {
 	id: string;
 	role: "user" | "assistant";
 	content: string;
 	created_at?: string;
-	metadata?: any;
+	metadata?: {
+		type?: string;
+		intent?: string;
+		data?: any;
+		metadata?: any;
+		processing_time_ms?: number;
+		[key: string]: any;
+	};
 }
 
 interface UseWebSocketOptions {
@@ -81,6 +88,36 @@ export function useWebSocket({
 								};
 								onMessage?.(userMsg);
 							}
+							break;
+
+						case "query_processing":
+							// Query is being processed
+							console.log("Query processing:", data.data.query);
+							setIsTyping(true);
+							break;
+
+						case "query":
+							// Query response received
+							console.log("Query response:", data.data);
+							setIsTyping(false);
+
+							// Add query response as an assistant message
+							const queryResponseMsg: Message = {
+								id: `query-${Date.now()}`,
+								role: "assistant",
+								content: data.data.formatted_response,
+								created_at: data.timestamp,
+								metadata: {
+									type: "query_response",
+									intent: data.data.intent,
+									data: data.data.data,
+									metadata: data.data.metadata,
+									processing_time_ms: data.data.processing_time_ms,
+								},
+							};
+
+							setMessages((prev) => [...prev, queryResponseMsg]);
+							onMessage?.(queryResponseMsg);
 							break;
 
 						case "response_start":

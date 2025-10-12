@@ -1,6 +1,6 @@
 'use client';
 
-import { useWebSocket } from '@/hooks/use-websocket';
+import { useWebSocket, type Message } from '@/hooks/use-websocket';
 import { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -8,11 +8,7 @@ import { toast } from '@/components/toast';
 
 interface WebSocketChatProps {
     conversationId: string;
-    initialMessages?: Array<{
-        id: string;
-        role: 'user' | 'assistant';
-        content: string;
-    }>;
+    initialMessages?: Message[];
 }
 
 export function WebSocketChat({ conversationId, initialMessages = [] }: WebSocketChatProps) {
@@ -104,24 +100,53 @@ export function WebSocketChat({ conversationId, initialMessages = [] }: WebSocke
                     </div>
                 )}
 
-                {displayMessages.map((message) => (
-                    <div
-                        key={message.id}
-                        className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                    >
+                {displayMessages.map((message) => {
+                    const isQueryResponse = message.metadata?.type === 'query_response';
+
+                    return (
                         <div
-                            className={`max-w-[80%] rounded-lg px-4 py-2 ${message.role === 'user'
-                                    ? 'bg-primary text-primary-foreground'
-                                    : 'bg-muted'
-                                }`}
+                            key={message.id}
+                            className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
                         >
-                            <div className="text-xs font-semibold mb-1 opacity-70">
-                                {message.role === 'user' ? 'You' : 'Assistant'}
+                            <div
+                                className={`max-w-[80%] rounded-lg px-4 py-2 ${message.role === 'user'
+                                    ? 'bg-primary text-primary-foreground'
+                                    : isQueryResponse
+                                        ? 'bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800'
+                                        : 'bg-muted'
+                                    }`}
+                            >
+                                <div className="text-xs font-semibold mb-1 opacity-70 flex items-center gap-2">
+                                    {message.role === 'user' ? 'You' : 'Assistant'}
+                                    {isQueryResponse && message.metadata && (
+                                        <span className="text-xs bg-blue-500 text-white px-2 py-0.5 rounded">
+                                            Query: {message.metadata.intent}
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="whitespace-pre-wrap">{message.content}</div>
+
+                                {/* Display query metadata */}
+                                {isQueryResponse && message.metadata?.metadata && (
+                                    <div className="mt-2 pt-2 border-t border-blue-200 dark:border-blue-800 text-xs opacity-70">
+                                        <div className="flex gap-4">
+                                            {message.metadata.metadata.confidence && (
+                                                <span>
+                                                    Confidence: {(message.metadata.metadata.confidence * 100).toFixed(0)}%
+                                                </span>
+                                            )}
+                                            {message.metadata.processing_time_ms && (
+                                                <span>
+                                                    Time: {message.metadata.processing_time_ms.toFixed(0)}ms
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
-                            <div className="whitespace-pre-wrap">{message.content}</div>
                         </div>
-                    </div>
-                ))}
+                    );
+                })}
 
                 <div ref={messagesEndRef} />
             </div>

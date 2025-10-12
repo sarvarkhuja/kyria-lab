@@ -11,9 +11,36 @@ from app.services.websocket_manager import manager
 from app.services.llm_service import llm_service
 from app.core.security import decode_token
 from app.utils.logger import logger
-from app.schemas.websocket import MessageType
+from app.schemas.websocket import MessageType, QueryRequest
+from app.services.query_orchestrator import query_orchestrator
+import re
 
 router = APIRouter(prefix="/ws", tags=["websocket"])
+
+
+def is_query_message(content: str) -> bool:
+    """
+    Detect if a message is a natural language query for the API
+    Returns True if the message looks like it's asking for data or actions
+    """
+    content_lower = content.lower().strip()
+    
+    # Query indicators - commands and action verbs
+    query_patterns = [
+        r'\b(get|show|list|find|fetch|retrieve|display|search)\b',  # Retrieval verbs
+        r'\b(create|add|new|make|generate)\b',                      # Creation verbs
+        r'\b(update|change|modify|edit|mark)\b',                    # Update verbs
+        r'\b(delete|remove|cancel)\b',                              # Deletion verbs
+        r'\b(invoice|invoices|client|clients|payment)\b',           # Domain entities
+        r'^\s*(what|how|when|where|which)\b',                       # Question words
+    ]
+    
+    # Check if message matches query patterns
+    for pattern in query_patterns:
+        if re.search(pattern, content_lower):
+            return True
+    
+    return False
 
 
 async def get_current_user_ws(
@@ -125,7 +152,7 @@ async def websocket_chat_endpoint(
                     })
                     continue
 
-                # Get or create conversation
+                # Get or create conversation first (needed for both query and chat)
                 result = await db.execute(
                     select(Conversation).where(
                         Conversation.id == conversation_id,
@@ -148,13 +175,12 @@ async def websocket_chat_endpoint(
                     await db.refresh(conversation)
                     logger.info(f"Created conversation {conversation_id} for user {user.id}")
 
-                # Save message to database
+                # Save user message to database first
                 new_message = Message(
                     conversation_id=conversation_id,
                     role=RoleEnum.USER,
                     content=content
                 )
-
                 db.add(new_message)
                 await db.commit()
                 await db.refresh(new_message)
@@ -174,7 +200,61 @@ async def websocket_chat_endpoint(
 
                 logger.info(f"Message saved: {new_message.id} in conversation {conversation_id}")
 
-                # Get conversation history
+                # Check if this is a query message
+                if is_query_message(content):
+                    logger.info(f"Detected query message: {content}")
+                    
+                    try:
+                        # Send processing notification
+                        await manager.send_personal_message({
+                            "type": "query_processing",
+                            "data": {
+                                "query": content,
+                                "conversation_id": conversation_id
+                            },
+                            "timestamp": datetime.utcnow().isoformat()
+                        }, user.id)
+
+                        # Process the query through orchestrator
+                        result = await query_orchestrator.process_query(
+                            query=content,
+                            context={"conversation_id": conversation_id},
+                            auth_token=token
+                        )
+
+                        # Save assistant response to database
+                        assistant_message = Message(
+                            conversation_id=conversation_id,
+                            role=RoleEnum.ASSISTANT,
+                            content=result.formatted_response
+                        )
+                        db.add(assistant_message)
+                        await db.commit()
+                        await db.refresh(assistant_message)
+
+                        # Send the query result back
+                        await manager.send_personal_message({
+                            "type": MessageType.QUERY,
+                            "data": {
+                                "query": result.query,
+                                "intent": result.classification.intent,
+                                "formatted_response": result.formatted_response,
+                                "data": result.execution.data if result.execution else None,
+                                "metadata": result.metadata,
+                                "processing_time_ms": result.processing_time_ms
+                            },
+                            "timestamp": datetime.utcnow().isoformat()
+                        }, user.id)
+
+                        logger.info(f"Query processed successfully: {content}")
+                        continue  # Skip normal LLM chat processing
+
+                    except Exception as e:
+                        logger.error(f"Error processing query: {e}")
+                        # Fall back to normal chat processing
+                        logger.info("Falling back to normal chat processing")
+
+                # Get conversation history (conversation and message already saved above)
                 history_result = await db.execute(
                     select(Message)
                     .where(Message.conversation_id == conversation_id)
@@ -256,6 +336,69 @@ async def websocket_chat_endpoint(
                         "data": {
                             "error": "Failed to generate response",
                             "code": "LLM_ERROR"
+                        },
+                        "timestamp": datetime.utcnow().isoformat()
+                    }, user.id)
+
+            elif message_type == MessageType.QUERY:
+                # Handle natural language query
+                query_text = message_data.get("query")
+                session_id = message_data.get("session_id")
+                query_context = message_data.get("context", {})
+
+                if not query_text:
+                    await websocket.send_json({
+                        "type": MessageType.ERROR,
+                        "data": {
+                            "error": "Missing query text",
+                            "code": "INVALID_REQUEST"
+                        },
+                        "timestamp": datetime.utcnow().isoformat()
+                    })
+                    continue
+
+                try:
+                    # Send processing notification
+                    await manager.send_personal_message({
+                        "type": "query_processing",
+                        "data": {
+                            "query": query_text,
+                            "session_id": session_id
+                        },
+                        "timestamp": datetime.utcnow().isoformat()
+                    }, user.id)
+
+                    # Process the query through orchestrator
+                    # Get the auth token from the connection
+                    result = await query_orchestrator.process_query(
+                        query=query_text,
+                        context=query_context,
+                        auth_token=token
+                    )
+
+                    # Send the result back
+                    await manager.send_personal_message({
+                        "type": MessageType.QUERY,
+                        "data": {
+                            "query": result.query,
+                            "intent": result.classification.intent,
+                            "formatted_response": result.formatted_response,
+                            "data": result.execution.data if result.execution else None,
+                            "metadata": result.metadata,
+                            "processing_time_ms": result.processing_time_ms
+                        },
+                        "timestamp": datetime.utcnow().isoformat()
+                    }, user.id)
+
+                    logger.info(f"Query processed successfully: {query_text}")
+
+                except Exception as e:
+                    logger.error(f"Error processing query: {e}")
+                    await manager.send_personal_message({
+                        "type": MessageType.ERROR,
+                        "data": {
+                            "error": f"Failed to process query: {str(e)}",
+                            "code": "QUERY_ERROR"
                         },
                         "timestamp": datetime.utcnow().isoformat()
                     }, user.id)
